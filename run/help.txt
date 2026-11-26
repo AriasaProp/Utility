@@ -1,0 +1,16 @@
+
+Usage: run/build <command> [flags]
+   COMMAND\tDescription
+help       show this message.
+info   	  show compiler information.
+clean      clean generated binary [group] files/folders, default all.
+status     show current device [group], default all.
+
+  execs group was listed
+lab        lab [group]
+test       test [group]
+benchmark  benchmark [group]
+
+   FLAGS
+-b,--build Keep build exec, even already updated.
+-d,--debug Run exec in debug mode. always removed after.\n"

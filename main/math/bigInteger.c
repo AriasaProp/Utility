@@ -650,15 +650,15 @@ bigInteger bigInteger_mod(const bigInteger a, const bigInteger b) {
 	return rem;
 }
 /* n! = 1 * 2 * 3 * 4 * ..... * n
- * not yet
  * n! = 1 * 3 * 5 * 7 * ..... * last odd n
  *      2 * 4 * 6 * 8 * ..... * last even n
- * n! = 1 * 3 * 5 * 7 * ..... * 
- *      1 * 3 * 5 * 7 * ..... * (last odd n /2)  * 2**(n/2)
- *      1 * 3 * 5 * 7 * ..... * (last odd n /4)  * 2**(n/4)
- *      1 * 3 * 5 * 7 * ..... * (last odd n /8)  * 2**(n/8)
- *      1 * 3 * 5 * 7 * ..... * (last odd n /16)  * 2**(n/16)
- *      1 * 2 * 3 * 4 * ..... * (last odd n /4)  * 2**(n/4)
+ * n! = 1 * 3 * 5 * 7 * ..... * (last odd   n  ) *
+ *      1 * 3 * 5 * 7 * ..... * (last odd n / 2)  * 2**(n/ 2) *
+ *      1 * 3 * 5 * 7 * ..... * (last odd n / 4)  * 2**(n/ 4) *
+ *      1 * 3 * 5 * 7 * ..... * (last odd n / 8)  * 2**(n/ 8) *
+ *      1 * 3 * 5 * 7 * ..... * (last odd n /16)  * 2**(n/16) *
+ *      .... *
+ *      1
  *
  *
  *

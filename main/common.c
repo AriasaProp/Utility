@@ -9,22 +9,6 @@
 
 #include "common.h"
 
-
-#ifndef NO_STDMATH
-  #include <math.h>
-#else
-  #define M_PI_INV   0.3183098861838f // 1/π
-  #define M_PI2_INV  0.1591549430919f // 1/2π
-  #define M_PI_OVER4 0.7853981633975f // π/4
-  #define M_PI       3.1415926535898f // π
-  #define M_PI_HALF  1.5707963267949f // π/2
-  #define M_PI_3HALF 4.7123889803847f // 3π/2
-  #define M_PI2      6.2831853071796f // 2π
- 
-  #define M_LN2      0.6931471805700f // ln(2)
-  #define M_LN2_INV  1.4426950408890f // 1/ln(2)
-
-#endif // NO_STDMATH
 #ifdef __GLIBC__
 #  include <byteswap.h>
 #endif
@@ -265,6 +249,44 @@ inline float imath_tan(float x) {
   x *= M_PI_INV;
   x -= imath_floor(x + 0.5f);
   x *= 1.45649292289f + 0.63587677f / (0.5f - imath_fabs(x));
+  return x;
+#endif // builtin
+}
+inline float imath_csc(float x) {
+#if BLTN(__builtin_cscf)
+  return 1.f/__builtin_sinf(x);
+#elif !defined(NO_STDMATH)
+  return 1.f/sinf(x);
+#else
+  x *= M_PI2_INV;
+  x -= imath_floor(x + 0.5f);
+  return 1.f/imath__cosine_wave(x);
+#endif // builtin
+}
+inline float imath_sec(float x) {
+#if BLTN(__builtin_secf)
+  return 1.f/__builtin_cosf(x);
+#elif !defined(NO_STDMATH)
+  return 1.f/cosf(x);
+#else
+  x *= M_PI2_INV;
+  x -= imath_floor(x + 0.75f) - 0.25f;
+  return 1.f/imath__cosine_wave(x);
+#endif // builtin
+}
+inline float imath_cot(float x) {
+#if BLTN(__builtin_tanf)
+  return 1.f/__builtin_tanf(x);
+#elif !defined(NO_STDMATH)
+  return 1.f/tanf(x);
+#else
+  /* 1/tan(a) = -tan(a+-π/2)
+   *
+   *
+   */
+  x *= M_PI_INV;
+  x -= imath_floor(x);
+  x *= (0.63587677f / (imath_fabs(x) - .5f)) - 1.45649292289f;
   return x;
 #endif // builtin
 }

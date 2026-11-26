@@ -3,11 +3,9 @@
 do mining pool test in litecoinpool.org
 
 */
-#include "codec/hasher.h"
+#include "algorithm/hash.h"
+#include "common.h"
 
-#include <stdio.h>
-#include <time.h>
-#include <unistd.h>
 #include <errno.h>
 #include <string.h>
 #include <arpa/inet.h>

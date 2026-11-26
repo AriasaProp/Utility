@@ -23,6 +23,21 @@
 // ================================
 //  Global Macro & Primitive Redefinition
 // ================================
+#ifndef NO_STDMATH
+  #include <math.h>
+#else
+  #define M_PI_INV   0.3183098861838f // 1/π
+  #define M_PI2_INV  0.1591549430919f // 1/2π
+  #define M_PI_OVER4 0.7853981633975f // π/4
+  #define M_PI       3.1415926535898f // π
+  #define M_PI_HALF  1.5707963267949f // π/2
+  #define M_PI_3HALF 4.7123889803847f // 3π/2
+  #define M_PI2      6.2831853071796f // 2π
+ 
+  #define M_LN2      0.6931471805700f // ln(2)
+  #define M_LN2_INV  1.4426950408890f // 1/ln(2)
+#endif // NO_STDMATH
+
 #if defined(__ARM_NEON) || defined(__NEON__)
 #  include <arm_neon.h>
 #endif
@@ -170,7 +185,7 @@ typedef unsigned long long ullong;
 
 #define MIN(X,Y)  (((X) < (Y)) ? (X) : (Y))
 #define MAX(X,Y)  (((X) > (Y)) ? (X) : (Y))
-#define CLAMP(min, X, max)  MAX(min, MIN(max, X))
+#define CLAMP(A, X, B)  ((X) < (A) ? (A) : ((X) > (B) ? (B) : (X)))
 #define BETWEEN(min, X, max)  ((X) >= (min) && (X) <= (max))
 
 #ifdef __cplusplus
@@ -219,6 +234,9 @@ float  imath_fma   (float,float,float);
 float  imath_sin   (float);
 float  imath_cos   (float);
 float  imath_tan   (float);
+float  imath_csc   (float);
+float  imath_sec   (float);
+float  imath_cot   (float);
 float  imath_asin  (float);
 float  imath_acos  (float);
 float  imath_atan  (float);

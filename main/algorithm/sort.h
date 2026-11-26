@@ -10,6 +10,7 @@
  * shaker
  * insertion (gnome)
  * heap
+ * tim
  * select
  * shell
  * merge

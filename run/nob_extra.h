@@ -1,7 +1,3 @@
-#ifndef NOB_EXTRA_DEFINITION
-#define NOB_EXTRA_DEFINITION
-#include "nob.h"
-
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -66,5 +62,3 @@ long double nob_nanos_unit(int64_t atime, char *c1, char *c2) {
   	#define da_remove_first_item nob_da_remove_first_item
 	#endif
 #endif
-
-#endif // NOB_EXTRA_DEFINITION

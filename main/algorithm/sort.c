@@ -99,38 +99,6 @@ void sort_panck(void *dat, iter size, iter bytes, compare_funct cmp) {
  * cycle sort
  * determine an element index by how much element less than
  * 
- * 0,8,12,0,16,4,16,16,4,12,8,12,4,8,0,16,12,0,8,16 : 0(0)
- *   8,12,0,16,4,16,16,4,12,8,12,4,8,0,16,12,0,8,16 : 8(6)
- *   16,12,0,16,4,16,8,4,12,8,12,4,8,0,16,12,0,8,16 : 16(15)
- *   12,12,0,16,4,16,8,4,12,8,12,4,8,0,16,16,0,8,16 : 12(11)
- *   4,12,0,16,4,16,8,4,12,8,12,12,8,0,16,16,0,8,16 : 4(3)
- *   16,12,0,4,4,16,8,4,12,8,12,12,8,0,16,16,0,8,16 : 16(16)
- *   0,12,0,4,4,16,8,4,12,8,12,12,8,0,16,16,16,8,16 : 0(0)
- *     12,0,4,4,16,8,4,12,8,12,12,8,0,16,16,16,8,16 : 12(11)
- *     8,0,4,4,16,8,4,12,8,12,12,12,0,16,16,16,8,16 : 8(6)
- *     4,0,4,4,16,8,8,12,8,12,12,12,0,16,16,16,8,16 : 4(4)
- *     16,0,4,4,4,8,8,12,8,12,12,12,0,16,16,16,8,16 : 16(16)
- *     8,0,4,4,4,8,8,12,8,12,12,12,0,16,16,16,16,16 : 8(7)
- *     12,0,4,4,4,8,8,8,8,12,12,12,0,16,16,16,16,16 : 12(12)
- *     0,0,4,4,4,8,8,8,8,12,12,12,12,16,16,16,16,16,
- *     0,4,4,4,8,8,8,8,12,12,12,12,16,16,16,16,16,
- *     4,4,4,8,8,8,8,12,12,12,12,16,16,16,16,16,
- *     4,4,8,8,8,8,12,12,12,12,16,16,16,16,16,
- *     4,8,8,8,8,12,12,12,12,16,16,16,16,16,
- *     8,8,8,8,12,12,12,12,16,16,16,16,16,
- *     8,8,8,12,12,12,12,16,16,16,16,16,
- *     8,8,12,12,12,12,16,16,16,16,16,
- *     8,12,12,12,12,16,16,16,16,16,
- *     12,12,12,12,16,16,16,16,16,
- *     12,12,12,16,16,16,16,16,
- *     12,12,16,16,16,16,16,
- *     12,16,16,16,16,16,
- *     16,16,16,16,16,
- *     16,16,16,16,
- *     16,16,16,
- *     16,16,
- * 0,0,0,0,4,4,4,8,8,8,8,12,12,12,12,16,16,16,16,16,
- *
  *
  * ==========================================================*/
 void sort_cycle(void *dat, iter size, iter bytes, compare_funct cmp) {
@@ -166,7 +134,7 @@ void sort_brick(void *dat, iter size, iter bytes, compare_funct cmp) {
     *data = CAST(byte*)dat,
     *end = data + size * bytes,
     *t = CAST(byte*)alloca(bytes);
-  iter b2 = 2 * bytes;
+  iter b2 = bytes << 1;
   do {
     sorted[sgn] = true;
     i = data + sgn * bytes;
@@ -182,7 +150,7 @@ void sort_brick(void *dat, iter size, iter bytes, compare_funct cmp) {
       i += b2, j += b2;
     }
     sgn = !sgn;
-  } while (!(sorted[0] && sorted[1]));
+  } while (!sorted[0] || !sorted[1]);
 }
 /* ==========================================================
  * bubble sort
@@ -361,24 +329,24 @@ void sort_heap(void *dat, iter size, iter bytes, compare_funct cmp) {
  * ==========================================================*/
 void sort_tim(void *dat, iter size, iter bytes, compare_funct cmp) {
   NO_NULL;
-  byte *a, *b, *i, *j, *k,
+  byte *i, *j, *k,
     *data = CAST(byte*)dat,
     *t = CAST(byte*)alloca(bytes),
     *end = data + size * bytes;
   int o; // order
   // first attempt
-  o = 0, a = i = j = data;
+  o = 0, i = j = k = data;
   while ((j += bytes) < end && (
     ( o && ((o * cmp(i, j)) >= 0)) ||
     (!o && ((o = cmp(i, j)) || true))
   )) i = j;
   if (o > 0) { // first reverse
-    b = i;
-    while (a < b) {
-      memcpy(t, a, bytes);
-      memcpy(a, b, bytes);
-      memcpy(b, t, bytes);
-      a += bytes, b -= bytes;
+    k = data;
+    while (k < i) {
+      memcpy(t, k, bytes);
+      memcpy(k, i, bytes);
+      memcpy(i, t, bytes);
+      k += bytes, i -= bytes;
     }
   }
   while (j < end) {
@@ -400,14 +368,14 @@ void sort_tim(void *dat, iter size, iter bytes, compare_funct cmp) {
         i -= bytes;
       }
     } else {
-      while (k <= i) { // go next
-        a = b = k;
-        while (a > data && cmp(a - bytes, b) > 0) // go prev
-          a -= bytes;
-        if (a < b) {
-          memcpy(t, b, bytes);
-          memmove(a + bytes, a, b - a);
-          memcpy(a, t, bytes);
+      i = k;
+      while (k < j) { // go next
+        while (i > data && cmp(i - bytes, k) > 0) // go prev
+          i -= bytes;
+        if (i < k) {
+          memcpy(t, k, bytes);
+          memmove(i + bytes, i, k - i);
+          memcpy(i, t, bytes);
         }
         k += bytes;
       }
@@ -449,9 +417,7 @@ void sort_select(void *dat, iter size, iter bytes, compare_funct cmp) {
  * shell sort
  * do insertion sort with halfed gap size between compared data
  * 
- * 0,1,3,2,6,5,14,7,15,18,13,11,16,10,17,12,8,4,9,19,
- *                     18,                       ,19
- *                  15,                        ,9
+ * 0,1,3,2,6,5,14,7,
  * 
  * 
  * ==========================================================*/
@@ -656,13 +622,33 @@ void sort_quick(void *dat, iter size, iter bytes, compare_funct cmp) {
   free(t);
 }
 static void sort_quick_rec(byte *a, byte *b, iter bytes, compare_funct cmp, byte *t) {
+  byte *i, *j;
   if (b <= a) return;
-  byte *i = a + bytes, *j = b;
+  else if ((b - a) > (2 * bytes)) { // get pivot
+    int p = 0;
+    i = a, j = i + bytes;
+    while (i < b) {
+      p += cmp(i, j);
+      i = j, j += bytes;
+    }
+    if (p > 0) {
+      i = a + p * bytes;
+      memcpy(t, i, bytes);
+      memcpy(i, a, bytes);
+      memcpy(a, t, bytes);
+    } else if (p < 0) {
+      i = b + (p + 1) * bytes;
+      memcpy(t, i, bytes);
+      memcpy(i, a, bytes);
+      memcpy(a, t, bytes);
+    }
+  }
+  i = a + bytes, j = b;
   for (;;) {
-    while (i <= b && cmp(a, i) >= 0)
-      i += bytes;
     while (j > a && cmp(j, a) >= 0)
       j -= bytes;
+    while (i < j && cmp(a, i) >= 0)
+      i += bytes;
     if (i < j) {
       memcpy(t, i, bytes);
       memcpy(i, j, bytes);
@@ -674,8 +660,8 @@ static void sort_quick_rec(byte *a, byte *b, iter bytes, compare_funct cmp, byte
     memcpy(t, a, bytes);
     memcpy(a, j, bytes);
     memcpy(j, t, bytes);
+    sort_quick_rec(a, j - bytes, bytes, cmp, t);
   }
-  sort_quick_rec(a, j - bytes, bytes, cmp, t);
   sort_quick_rec(j + bytes, b, bytes, cmp, t);
 }
 

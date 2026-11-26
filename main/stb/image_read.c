@@ -4,7 +4,7 @@
 #include "stb/local.h"
 #include "stb/image_read.h"
 #include "stb/zlib.h"
-
+#include <stdio.h>
 #include <stddef.h> // ptrdiff_t on osx
 
 // for image formats that explicitly notate that they have premultiplied alpha,
@@ -95,17 +95,14 @@ static void stbi__start_callbacks(stbi__context *s, stbi_io_callbacks *c, void *
 }
 
 static int stbi__stdio_read(void *user, char *data, int size) {
-  return fread(data, size, (FILE *)user);
+  return fread(data, 1, size, (FILE *)user);
 }
-
 static void stbi__stdio_skip(void *user, int n) {
-  fseek(n, (FILE *)user);
+  fseek((FILE *)user, n, SEEK_CUR);
 }
-
 static bool stbi__stdio_eof(void *user) {
   return feof((FILE *)user);
 }
-
 static stbi_io_callbacks stbi__stdio_callbacks = {
   stbi__stdio_read,
   stbi__stdio_skip,
@@ -192,7 +189,7 @@ static int stbi__gif_info(stbi__context *s, int *x, int *y, int *comp);
 static int stbi__pnm_test(stbi__context *s);
 static void *stbi__pnm_load(stbi__context *s, int *x, int *y, int *comp, int req_comp, stbi__result_info *ri);
 static int stbi__pnm_info(stbi__context *s, int *x, int *y, int *comp);
-static int stbi__pnm_is16(stbi__context *s);
+static bool stbi__pnm_is16(stbi__context *s);
 #endif
 
 // stb_image uses ints pervasively, including for offset calculations.
@@ -503,7 +500,7 @@ ubyte *stbi_read(char const *filename, int *x, int *y, int *comp, int req_comp) 
   result = stbi__read_and_postprocess_8bit(&s, x, y, comp, req_comp);
   if (result) {
     // need to 'unget' all the characters in the IO buffer
-    fseek(-(int)(s.img_buffer_end - s.img_buffer), f);
+    fseek(f, -(int)(s.img_buffer_end - s.img_buffer), SEEK_CUR);
   }
   fclose(f);
   return result;
@@ -519,7 +516,7 @@ ushrt *stbi_read_16(char const *filename, int *x, int *y, int *comp, int req_com
   result = stbi__read_and_postprocess_16bit(&s, x, y, comp, req_comp);
   if (result) {
     // need to 'unget' all the characters in the IO buffer
-    fseek(-(int)(s.img_buffer_end - s.img_buffer), f);
+    fseek(f, -(int)(s.img_buffer_end - s.img_buffer), SEEK_CUR);
   }
   fclose(f);
   return result;
@@ -631,7 +628,7 @@ int stbi_is_hdr(char const *filename) {
     stbi__context s;
     stbi__start_file(&s, f);
     result = stbi__hdr_test(&s);
-    frewind(f);
+    rewind(f);
 #else
     UNUSED(f);
     result = 0;
@@ -1105,10 +1102,8 @@ static ubyte *stbi__hdr_to_ldr(float *data, int x, int y, int comp) {
 //      - uses a lot of intermediate memory, could cache poorly
 
 #ifndef STBI_NO_JPEG
-
 // huffman decoding acceleration
 #define FAST_BITS 9 // larger handles more cases; smaller stomps less cache
-
 typedef struct {
   ubyte fast[1 << FAST_BITS];
   // weirdly, repacking this into AoS is a 10% speed loss, instead of a win
@@ -1118,7 +1113,6 @@ typedef struct {
   uint maxcode[18];
   int delta[17]; // old 'firstsymbol' - old 'firstcode'
 } stbi__huffman;
-
 typedef struct {
   stbi__context *s;
   stbi__huffman huff_dc[4];
@@ -1166,7 +1160,6 @@ typedef struct {
   int scan_n, order[4];
   int restart_interval, todo;
 } stbi__jpeg;
-
 static int stbi__build_huffman(stbi__huffman *h, int *count) {
   int i, j, k = 0;
   uint code;
@@ -1212,9 +1205,7 @@ static int stbi__build_huffman(stbi__huffman *h, int *count) {
   }
   return 1;
 }
-
-// build a table that decodes both magnitude and value of small ACs in
-// one go.
+// build a table that decodes both magnitude and value of small ACs in one go.
 static void stbi__build_fast_ac(shrt *fast_ac, stbi__huffman *h) {
   int i;
   for (i = 0; i < (1 << FAST_BITS); ++i) {
@@ -1239,7 +1230,6 @@ static void stbi__build_fast_ac(shrt *fast_ac, stbi__huffman *h) {
     }
   }
 }
-
 static void stbi__grow_buffer_unsafe(stbi__jpeg *j) {
   do {
     uint b = j->nomore ? 0 : stbi__get8(j->s);
@@ -1257,10 +1247,8 @@ static void stbi__grow_buffer_unsafe(stbi__jpeg *j) {
     j->code_bits += 8;
   } while (j->code_bits <= 24);
 }
-
 // (1 << n) - 1
 static const uint32 stbi__bmask[17] = {0, 1, 3, 7, 15, 31, 63, 127, 255, 511, 1023, 2047, 4095, 8191, 16383, 32767, 65535};
-
 // decode a jpeg huffman value from the bitstream
 inline static int stbi__jpeg_huff_decode(stbi__jpeg *j, stbi__huffman *h) {
   uint temp;
@@ -1312,10 +1300,8 @@ inline static int stbi__jpeg_huff_decode(stbi__jpeg *j, stbi__huffman *h) {
   j->code_buffer <<= k;
   return h->values[c];
 }
-
 // bias[n] = (-1<<n) + 1
 static const int stbi__jbias[16] = {0, -1, -3, -7, -15, -31, -63, -127, -255, -511, -1023, -2047, -4095, -8191, -16383, -32767};
-
 // combined JPEG 'receive' and JPEG 'extend', since baseline
 // always extends everything it receives.
 inline static int stbi__extend_receive(stbi__jpeg *j, int n) {
@@ -1333,7 +1319,6 @@ inline static int stbi__extend_receive(stbi__jpeg *j, int n) {
   j->code_bits -= n;
   return k + (stbi__jbias[n] & (sgn - 1));
 }
-
 // get some unsigned bits
 inline static int stbi__jpeg_get_bits(stbi__jpeg *j, int n) {
   uint k;
@@ -1347,7 +1332,6 @@ inline static int stbi__jpeg_get_bits(stbi__jpeg *j, int n) {
   j->code_bits -= n;
   return k;
 }
-
 inline static int stbi__jpeg_get_bit(stbi__jpeg *j) {
   uint k;
   if (j->code_bits < 1)
@@ -1359,23 +1343,21 @@ inline static int stbi__jpeg_get_bit(stbi__jpeg *j) {
   --j->code_bits;
   return k & 0x80000000;
 }
-
 // given a value that's at position X in the zigzag stream,
 // where does it appear in the 8x8 matrix coded as row-major?
-static const ubyte stbi__jpeg_dezigzag[64 + 15] =
-  {
-    0, 1, 8, 16, 9, 2, 3, 10,
-    17, 24, 32, 25, 18, 11, 4, 5,
-    12, 19, 26, 33, 40, 48, 41, 34,
-    27, 20, 13, 6, 7, 14, 21, 28,
-    35, 42, 49, 56, 57, 50, 43, 36,
-    29, 22, 15, 23, 30, 37, 44, 51,
-    58, 59, 52, 45, 38, 31, 39, 46,
-    53, 60, 61, 54, 47, 55, 62, 63,
-    // let corrupt input sample past end
-    63, 63, 63, 63, 63, 63, 63, 63,
-    63, 63, 63, 63, 63, 63, 63};
-
+static const ubyte stbi__jpeg_dezigzag[64 + 15] = {
+  0, 1, 8, 16, 9, 2, 3, 10,
+  17, 24, 32, 25, 18, 11, 4, 5,
+  12, 19, 26, 33, 40, 48, 41, 34,
+  27, 20, 13, 6, 7, 14, 21, 28,
+  35, 42, 49, 56, 57, 50, 43, 36,
+  29, 22, 15, 23, 30, 37, 44, 51,
+  58, 59, 52, 45, 38, 31, 39, 46,
+  53, 60, 61, 54, 47, 55, 62, 63,
+  // let corrupt input sample past end
+  63, 63, 63, 63, 63, 63, 63, 63,
+  63, 63, 63, 63, 63, 63, 63
+};
 // decode one 64-entry block--
 static int stbi__jpeg_decode_block(stbi__jpeg *j, shrt data[64], stbi__huffman *hdc, stbi__huffman *hac, shrt *fac, int b, ushrt *dequant) {
   int diff, dc, k;
@@ -1438,7 +1420,6 @@ static int stbi__jpeg_decode_block(stbi__jpeg *j, shrt data[64], stbi__huffman *
   } while (k < 64);
   return 1;
 }
-
 static int stbi__jpeg_decode_block_prog_dc(stbi__jpeg *j, shrt data[64], stbi__huffman *hdc, int b) {
   int diff, dc;
   int t;
@@ -1470,7 +1451,6 @@ static int stbi__jpeg_decode_block_prog_dc(stbi__jpeg *j, shrt data[64], stbi__h
   }
   return 1;
 }
-
 // @OPTIMIZE: store non-zigzagged during the decode passes,
 // and only de-zigzag when dequantizing
 static int stbi__jpeg_decode_block_prog_ac(stbi__jpeg *j, shrt data[64], stbi__huffman *hac, shrt *fac) {
@@ -1596,18 +1576,6 @@ static int stbi__jpeg_decode_block_prog_ac(stbi__jpeg *j, shrt data[64], stbi__h
     }
   }
   return 1;
-}
-
-// take a -128..127 value and stbi__clamp it and convert to 0..255
-inline static ubyte stbi__clamp(int x) {
-  // trick to use a single test to catch both cases
-  if ((uint)x > 255) {
-    if (x < 0)
-      return 0;
-    if (x > 255)
-      return 255;
-  }
-  return (ubyte)x;
 }
 
 #define stbi__f2f(x) ((int)(((x) * 4096 + 0.5)))
@@ -2106,7 +2074,6 @@ static void stbi__idct_block_kernel(ubyte *out, int out_stride, shrt data[64]) {
       v[32] = (x3 - t0) >> 10;
     }
   }
-
   for (i = 0, v = val, o = out; i < 8; ++i, v += 8, o += out_stride) {
     // no fast case since the first 1D IDCT spread components out
     STBI__IDCT_1D(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
@@ -2120,6 +2087,9 @@ static void stbi__idct_block_kernel(ubyte *out, int out_stride, shrt data[64]) {
     x1 += 65536 + (128 << 17);
     x2 += 65536 + (128 << 17);
     x3 += 65536 + (128 << 17);
+    // take a -128..127 value and stbi__clamp it and convert to 0..255
+    // trick to use a single test to catch both cases
+    #define stbi__clamp(x) ((x) > 255) ? 255 : CAST(ubyte)(x)
     // tried computing the shifts into temps, or'ing the temps to see
     // if any were out of range, but that was slower
     o[0] = stbi__clamp((x0 + t3) >> 17);
@@ -2130,6 +2100,7 @@ static void stbi__idct_block_kernel(ubyte *out, int out_stride, shrt data[64]) {
     o[5] = stbi__clamp((x2 - t1) >> 17);
     o[3] = stbi__clamp((x3 + t0) >> 17);
     o[4] = stbi__clamp((x3 - t0) >> 17);
+    #undef stbi__clamp
   }
 #endif
 }
@@ -2725,8 +2696,7 @@ static int stbi__decode_jpeg_image(stbi__jpeg *j) {
 
 // static jfif-centered resampling (across block boundaries)
 
-typedef ubyte *(*resample_row_func)(ubyte *out, ubyte *in0, ubyte *in1,
-                                      int w, int hs);
+typedef ubyte *(*resample_row_func)(ubyte *out, ubyte *in0, ubyte *in1, int w, int hs);
 
 #define stbi__div4(x) ((ubyte)((x) >> 2))
 
@@ -2925,7 +2895,6 @@ static ubyte *stbi__resample_row_generic(ubyte *out, ubyte *in_near, ubyte *in_f
 // to make sure the code produces the same results in both SIMD and scalar
 #define stbi__float2fixed(x) (((int)((x) * 4096.0f + 0.5f)) << 8)
 
-#if defined(__SSE2__) || defined(__ARM_NEON)
 static void stbi__YCbCr_to_RGB_row(ubyte *out, ubyte const *y, ubyte const *pcb, ubyte const *pcr, int count, int step) {
   int i = 0;
 #ifdef __SSE2__
@@ -3068,12 +3037,10 @@ static void stbi__YCbCr_to_RGB_row(ubyte *out, ubyte const *y, ubyte const *pcb,
     out += step;
   }
 }
-
 // clean up the temporary component buffers
 static void stbi__cleanup_jpeg(stbi__jpeg *j) {
   stbi__free_jpeg_components(j, j->s->img_n, 0);
 }
-
 typedef struct {
   resample_row_func resample;
   ubyte *line0, *line1;
@@ -3082,13 +3049,11 @@ typedef struct {
   int ystep;   // how far through vertical expansion we are
   int ypos;    // which pre-expansion row we're on
 } stbi__resample;
-
 // fast 0..255 * 0..255 => 0..255 rounded multiplication
 static ubyte stbi__blinn_8x8(ubyte x, ubyte y) {
   uint t = x * y + 128;
   return (ubyte)((t + (t >> 8)) >> 8);
 }
-
 static ubyte *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp, int req_comp) {
   int n, decode_n, is_rgb;
   z->s->img_n = 0; // make stbi__cleanup_jpeg safe
@@ -3274,7 +3239,6 @@ static ubyte *load_jpeg_image(stbi__jpeg *z, int *out_x, int *out_y, int *comp, 
     return output;
   }
 }
-
 static void *stbi__jpeg_load(stbi__context *s, int *x, int *y, int *comp, int req_comp, stbi__result_info *ri) {
   ubyte *result;
   stbi__jpeg *j = (stbi__jpeg *)malloc(sizeof(stbi__jpeg));
@@ -3287,7 +3251,6 @@ static void *stbi__jpeg_load(stbi__context *s, int *x, int *y, int *comp, int re
   free(j);
   return result;
 }
-
 static int stbi__jpeg_test(stbi__context *s) {
   int r;
   stbi__jpeg *j = (stbi__jpeg *)malloc(sizeof(stbi__jpeg));
@@ -3300,7 +3263,6 @@ static int stbi__jpeg_test(stbi__context *s) {
   free(j);
   return r;
 }
-
 static int stbi__jpeg_info_raw(stbi__jpeg *j, int *x, int *y, int *comp) {
   if (!stbi__decode_jpeg_header(j, STBI__SCAN_header)) {
     stbi__rewind(j->s);
@@ -3314,7 +3276,6 @@ static int stbi__jpeg_info_raw(stbi__jpeg *j, int *x, int *y, int *comp) {
     *comp = j->s->img_n >= 3 ? 3 : 1;
   return 1;
 }
-
 static int stbi__jpeg_info(stbi__context *s, int *x, int *y, int *comp) {
   int result;
   stbi__jpeg *j = (stbi__jpeg *)(malloc(sizeof(stbi__jpeg)));
@@ -6446,98 +6407,73 @@ static int stbi__pnm_info(stbi__context *s, int *x, int *y, int *comp) {
   else
     return 8;
 }
-
-static int stbi__pnm_is16(stbi__context *s) {
-  if (stbi__pnm_info(s, NULL, NULL, NULL) == 16)
-    return 1;
-  return 0;
+static bool stbi__pnm_is16(stbi__context *s) {
+  return stbi__pnm_info(s, NULL, NULL, NULL) == 16;
 }
 #endif
 
-static int stbi__info_main(stbi__context *s, int *x, int *y, int *comp) {
+static bool stbi__info_main(stbi__context *s, int *x, int *y, int *comp) {
+  return
 #ifndef STBI_NO_JPEG
-  if (stbi__jpeg_info(s, x, y, comp))
-    return 1;
+    stbi__jpeg_info(s, x, y, comp) ||
 #endif
-
 #ifndef STBI_NO_PNG
-  if (stbi__png_info(s, x, y, comp))
-    return 1;
+    stbi__png_info(s, x, y, comp) ||
 #endif
-
 #ifndef STBI_NO_GIF
-  if (stbi__gif_info(s, x, y, comp))
-    return 1;
+    stbi__gif_info(s, x, y, comp) ||
 #endif
-
 #ifndef STBI_NO_BMP
-  if (stbi__bmp_info(s, x, y, comp))
-    return 1;
+    stbi__bmp_info(s, x, y, comp) ||
 #endif
-
 #ifndef STBI_NO_PSD
-  if (stbi__psd_info(s, x, y, comp))
-    return 1;
+    stbi__psd_info(s, x, y, comp) ||
 #endif
-
 #ifndef STBI_NO_PIC
-  if (stbi__pic_info(s, x, y, comp))
-    return 1;
+    stbi__pic_info(s, x, y, comp) ||
 #endif
-
 #ifndef STBI_NO_PNM
-  if (stbi__pnm_info(s, x, y, comp))
-    return 1;
+    stbi__pnm_info(s, x, y, comp) ||
 #endif
-
 #ifndef STBI_NO_HDR
-  if (stbi__hdr_info(s, x, y, comp))
-    return 1;
+    stbi__hdr_info(s, x, y, comp) ||
 #endif
-
 // test tga last because it's a crappy test!
 #ifndef STBI_NO_TGA
-  if (stbi__tga_info(s, x, y, comp))
-    return 1;
+    stbi__tga_info(s, x, y, comp) ||
 #endif
-  return stbi__err("unknown image type : Image not of any known type, or corrupt");
+    stbi__err("unknown image type : Image not of any known type, or corrupt");
 }
 
-static int stbi__is_16_main(stbi__context *s) {
+static bool stbi__is_16_main(stbi__context *s) {
+  return
 #ifndef STBI_NO_PNG
-  if (stbi__png_is16(s))
-    return 1;
+    stbi__png_is16(s) ||
 #endif
-
 #ifndef STBI_NO_PSD
-  if (stbi__psd_is16(s))
-    return 1;
+    stbi__psd_is16(s) ||
 #endif
-
 #ifndef STBI_NO_PNM
-  if (stbi__pnm_is16(s))
-    return 1;
+    stbi__pnm_is16(s) ||
 #endif
-  return 0;
+    false;
 }
 
-int stbi_info(char const *filename, int *x, int *y, int *comp) {
+bool stbi_info(char const *filename, int *x, int *y, int *comp) {
   FILE *f = fopen(filename, "rb");
-  int result;
+  bool result;
   if (!f)
     return stbi__err("can't fopen : Unable to open file");
   stbi__context s;
-  long pos = ftell(f);
   stbi__start_file(&s, f);
   result = stbi__info_main(&s, x, y, comp);
-  fseek(pos, f);
   fclose(f);
   return result;
 }
 
-int stbi_is_16_bit(char const *filename) {
+bool stbi_is_16_bit(char const *filename) {
   FILE *f = fopen(filename, "rb");
-  int result;
+  bool result;
   if (!f)
     return stbi__err("can't fopen : Unable to open file");
   stbi__context s;
@@ -6547,25 +6483,25 @@ int stbi_is_16_bit(char const *filename) {
   return result;
 }
 
-int stbi_info_from_memory(ubyte const *buffer, int len, int *x, int *y, int *comp) {
+bool stbi_info_from_memory(ubyte const *buffer, int len, int *x, int *y, int *comp) {
   stbi__context s;
   stbi__start_mem(&s, buffer, len);
   return stbi__info_main(&s, x, y, comp);
 }
 
-int stbi_info_from_callbacks(stbi_io_callbacks const *c, void *user, int *x, int *y, int *comp) {
+bool stbi_info_from_callbacks(stbi_io_callbacks const *c, void *user, int *x, int *y, int *comp) {
   stbi__context s;
   stbi__start_callbacks(&s, (stbi_io_callbacks *)c, user);
   return stbi__info_main(&s, x, y, comp);
 }
 
-int stbi_is_16_bit_from_memory(ubyte const *buffer, int len) {
+bool stbi_is_16_bit_from_memory(ubyte const *buffer, int len) {
   stbi__context s;
   stbi__start_mem(&s, buffer, len);
   return stbi__is_16_main(&s);
 }
 
-int stbi_is_16_bit_from_callbacks(stbi_io_callbacks const *c, void *user) {
+bool stbi_is_16_bit_from_callbacks(stbi_io_callbacks const *c, void *user) {
   stbi__context s;
   stbi__start_callbacks(&s, (stbi_io_callbacks *)c, user);
   return stbi__is_16_main(&s);

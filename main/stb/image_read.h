@@ -56,12 +56,12 @@ int stbi_is_hdr_from_memory(ubyte const *buffer, int len);
 int stbi_is_hdr(char const *filename);
 
 // get image dimensions & components without fully decoding
-int stbi_info_from_memory(ubyte const *buffer, int len, int *x, int *y, int *comp);
-int stbi_info_from_callbacks(stbi_io_callbacks const *clbk, void *user, int *x, int *y, int *comp);
-int stbi_is_16_bit_from_memory(ubyte const *buffer, int len);
-int stbi_is_16_bit_from_callbacks(stbi_io_callbacks const *clbk, void *user);
-int stbi_info(char const *filename, int *x, int *y, int *comp);
-int stbi_is_16_bit(char const *filename);
+bool stbi_info_from_memory(ubyte const *buffer, int len, int *x, int *y, int *comp);
+bool stbi_info_from_callbacks(stbi_io_callbacks const *clbk, void *user, int *x, int *y, int *comp);
+bool stbi_is_16_bit_from_memory(ubyte const *buffer, int len);
+bool stbi_is_16_bit_from_callbacks(stbi_io_callbacks const *clbk, void *user);
+bool stbi_info(char const *filename, int *x, int *y, int *comp);
+bool stbi_is_16_bit(char const *filename);
 
 #ifdef __cplusplus
 }
