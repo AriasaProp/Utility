@@ -27,11 +27,19 @@ typedef struct { float x, y, z, w; } vec4;
 #define VEC2_LIT     "(%05.2f,%05.2f)"
 #define VEC3_LIT     "(%05.2f,%05.2f,%05.2f)"
 #define VEC4_LIT     "(%05.2f,%05.2f,%05.2f,%05.2f)"
+#define MAT4_LIT     "  [%05.2f,%05.2f,%05.2f,%05.2f]\n" \
+                     "  [%05.2f,%05.2f,%05.2f,%05.2f]\n" \
+                     "  [%05.2f,%05.2f,%05.2f,%05.2f]\n" \
+                     "  [%05.2f,%05.2f,%05.2f,%05.2f]\n"
 #define UVEC2_ARG(V) (V).x, (V).y
 #define IVEC2_ARG(V) (V).x, (V).y
 #define VEC2_ARG(V)  (V).x, (V).y
 #define VEC3_ARG(V)  (V).x, (V).y, (V).z
 #define VEC4_ARG(V)  (V).x, (V).y, (V).z, (V).w
+#define MAT4_ARG(M)  (M)[0], (M)[1], (M)[2], (M)[3], \
+                     (M)[4], (M)[5], (M)[6], (M)[7], \
+                     (M)[8], (M)[9], (M)[10], (M)[11], \
+                     (M)[12], (M)[13], (M)[14], (M)[15],
 
 typedef float mat4[16];
 
@@ -40,6 +48,10 @@ typedef float mat4[16];
 #ifdef __cplusplus
 extern "C" {
 #endif // __cplusplus
+
+vec3 vec3_fromVec2(const vec2, const float);
+vec4 vec4_fromVec3(const vec3, const float);
+vec4 vec4_fromVec2(const vec2, const vec2);
 
 vec2 vec2_add(const vec2, const vec2);
 vec3 vec3_add(const vec3, const vec3);

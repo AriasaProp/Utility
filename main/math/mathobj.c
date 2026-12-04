@@ -33,6 +33,10 @@
 #define mat4__foreach2D(i,j)  for (iter i = 0, j; i < MAT4S; ++i) for(j = 0; j < MAT4S; ++j)
 
 
+vec3 vec3_fromVec2(const vec2 v, const float z) { return CLIT(vec3){v.x, v.y, z}; }
+vec4 vec4_fromVec3(const vec3 v, const float w) { return CLIT(vec4){v.x, v.y, v.z, w}; }
+vec4 vec4_fromVec2(const vec2 a, const vec2 b) { return CLIT(vec4){a.x, a.y, b.x, b.y}; }
+
 vec2 vec2_add(const vec2 a, const vec2 b) { return CLIT(vec2){a.x + b.x, a.y + b.y}; }
 vec3 vec3_add(const vec3 a, const vec3 b) { return CLIT(vec3){a.x + b.x, a.y + b.y, a.z + b.z}; }
 vec4 vec4_add(const vec4 a, const vec4 b) { return CLIT(vec4){a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w}; }
@@ -84,9 +88,86 @@ float vec4_len(const vec4 a) { return imath_len(CAST(const float*)&a, 4); }
 float vec2_dis(const vec2 a, const vec2 b) { return vec2_len(vec2_dif(a, b)); }
 float vec3_dis(const vec3 a, const vec3 b) { return vec3_len(vec3_dif(a, b)); }
 float vec4_dis(const vec4 a, const vec4 b) { return vec4_len(vec4_dif(a, b)); }
-float vec2_dot(const vec2 a, const vec2 b) { return a.x * b.x + a.y * b.y; }
-float vec3_dot(const vec3 a, const vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-float vec4_dot(const vec4 a, const vec4 b) { return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w; }
+float vec2_dot(const vec2 a, const vec2 b) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  float32x2_t va = vld1_f32(&a.x);
+  float32x2_t vb = vld1_f32(&b.x);
+  return vaddv_f32(vmul_f32(va, vb));
+#elif defined(__AVX__) || defined(__SSE__)
+  // set in reverse order left is 0
+  __m128 va = _mm_setr_ps(a.x, a.y, 0, 0);
+  __m128 vb = _mm_setr_ps(b.x, b.y, 0, 0);
+  __m128 vc;
+#   ifdef __SSE4_1__
+  vc = _mm_dp_ps(va, vb, 0b00110001);
+  return _mm_cvtss_f32(vc);
+#   elif defined(__SSE3__) || defined(__AVX__)
+  vc = _mm_mul_ps(va, vb);
+  vc = _mm_hadd_ps(vc, vc);
+  return _mm_cvtss_f32(vc);
+#   else
+  vc = _mm_mul_ps(va, vb);
+  float v[4];
+  _mm_storeu_ps(v, vc);
+  return v[0] + v[1];
+#   endif
+#else
+  return a.x * b.x + a.y * b.y;
+#endif
+}
+float vec3_dot(const vec3 a, const vec3 b) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  float32x4_t va = {a.x, a.y, a.z, 0};
+  float32x4_t vb = {b.x, b.y, b.z, 0};
+  return vaddvq_f32(vmulq_f32(va, vb));
+#elif defined(__AVX__) || defined(__SSE__)
+  // set in reverse order left is 0
+  __m128 va = _mm_setr_ps(a.x, a.y, a.z, 0);
+  __m128 vb = _mm_setr_ps(b.x, b.y, b.z, 0);
+#   ifdef __SSE4_1__
+  va = _mm_dp_ps(va, vb, 0b01110001);
+  return _mm_cvtss_f32(va);
+#   elif defined(__SSE3__) || defined(__AVX__)
+  va = _mm_mul_ps(va, vb);
+  va = _mm_hadd_ps(va, va);
+  va = _mm_hadd_ps(va, va);
+  return _mm_cvtss_f32(va);
+#   else
+  va = _mm_mul_ps(va, vb);
+  float v[4];
+  _mm_storeu_ps(v, va);
+  return v[0] + v[1] + v[2];
+#   endif
+#else
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+#endif
+}
+float vec4_dot(const vec4 a, const vec4 b) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  float32x4_t va = vld1q_f32(&a.x);
+  float32x4_t vb = vld1q_f32(&b.x);
+  return vaddvq_f32(vmulq_f32(va, vb));
+#elif defined(__AVX__) || defined(__SSE__)
+  __m128 va = _mm_loadu_ps(&a.x);
+  __m128 vb = _mm_loadu_ps(&b.x);
+#   ifdef __SSE4_1__
+  va = _mm_dp_ps(va, vb, 0xb11110001);
+  return _mm_cvtss_f32(va);
+#   elif defined(__SSE3__) || defined(__AVX__)
+  va = _mm_mul_ps(va, vb);
+  va = _mm_hadd_ps(va, va);
+  va = _mm_hadd_ps(va, va);
+  return _mm_cvtss_f32(va);
+#   else
+  va = _mm_mul_ps(va, vb);
+  float v[4];
+  _mm_storeu_ps(v, va);
+  return v[0] + v[1] + v[2] + v[3];
+#   endif
+#else
+  return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+#endif
+}
 float vec2_rad(const vec2 a, const vec2 b) { return imath_acos(vec2_dot(a,b) / (imath_hypot(a.x, a.y) * imath_hypot(b.x, b.y))); }
 // property
 vec3 mat4_pos (const mat4 a) { return CLIT(vec3){ .x = -a[12], .y = -a[13], .z = -a[14] }; }
@@ -126,9 +207,39 @@ void vec2_mdif(vec2 *a, const vec2 b) { a->x = imath_fabs(a->x - b.x); a->y = im
 void vec3_mdif(vec3 *a, const vec3 b) { a->x = imath_fabs(a->x - b.x); a->y = imath_fabs(a->y - b.y); a->z = imath_fabs(a->z - b.z); }
 void vec4_mdif(vec4 *a, const vec4 b) { a->x = imath_fabs(a->x - b.x); a->y = imath_fabs(a->y - b.y); a->z = imath_fabs(a->z - b.z); a->w = imath_fabs(a->w - b.w); }
 
-void vec2_mmul(vec2 *a, const float f) { a->x *= f; a->y *= f; }
-void vec3_mmul(vec3 *a, const float f) { a->x *= f; a->y *= f; a->z *= f; }
-void vec4_mmul(vec4 *a, const float f) { a->x *= f; a->y *= f; a->z *= f; a->w *= f; }
+inline void vec2_mmul(vec2 *a, const float f) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  vst1_f32(&a->x, vmul_n_f32(vld1_f32(&a->x), f));
+#elif defined(__AVX__) || defined(__SSE__)
+  float v[4] = {a->x, a->y, 0, 0};
+  _mm_storeu_ps(v, _mm_mul_ps(_mm_loadu_ps(v), _mm_set1_ps(f)));
+  memcpy(a, v, sizeof(vec2));
+#else
+  a->x *= f; a->y *= f;
+#endif
+}
+inline void vec3_mmul(vec3 *a, const float f) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  float v[4] = {a->x, a->y, a->z, 0};
+  vst1q_f32(v, vmulq_n_f32(vld1q_f32(v), f));
+  memcpy(a, v, sizeof(vec3));
+#elif defined(__AVX__) || defined(__SSE__)
+  float v[4] = {a->x, a->y, a->z, 0};
+  _mm_storeu_ps(v, _mm_mul_ps(_mm_set1_ps(f), _mm_loadu_ps(v)));
+  memcpy(a, v, sizeof(vec3));
+#else
+  a->x *= f; a->y *= f; a->z *= f;
+#endif
+}
+inline void vec4_mmul(vec4 *a, const float f) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  vst1q_f32(&a->x, vmulq_n_f32(vld1q_f32(&a->x), f));
+#elif defined(__AVX__) || defined(__SSE__)
+  _mm_storeu_ps(&a->x, _mm_mul_ps(_mm_set1_ps(f), _mm_loadu_ps(&a->x)));
+#else
+  a->x *= f; a->y *= f; a->z *= f; a->w *= f;
+#endif
+}
 void vec2_mdiv(vec2 *a, const float f) { a->x /= f; a->y /= f; }
 void vec3_mdiv(vec3 *a, const float f) { a->x /= f; a->y /= f; a->z /= f; }
 void vec4_mdiv(vec4 *a, const float f) { a->x /= f; a->y /= f; a->z /= f; a->w /= f; }
@@ -136,13 +247,104 @@ void vec2_mnor(vec2 *a) { vec2_mdiv(a, vec2_len(*a)); }
 void vec3_mnor(vec3 *a) { vec3_mdiv(a, vec3_len(*a)); }
 void vec4_mnor(vec4 *a) { vec4_mdiv(a, vec4_len(*a)); }
 
-void vec3_mprj(vec3 *x, const mat4 m) {
+inline void vec3_mprj(vec3 *x, const mat4 m) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  float32x4_t V = {x->x, x->y, x->z, 1.f};
+  x->x = vaddvq_f32(vmulq_f32(V, vld1q_f32(&m[0]))) + m[12];
+  x->y = vaddvq_f32(vmulq_f32(V, vld1q_f32(&m[4]))) + m[13];
+  x->z = vaddvq_f32(vmulq_f32(V, vld1q_f32(&m[8]))) + m[14];
+#elif defined(__AVX__) || defined(__SSE__)
+  __m128 V = _mm_setr_ps(x->x, x->y, x->z, 1.f);
+#   if defined(__SSE4_2__)
+  x->x = _mm_cvtss_f32(_mm_dp_ps(_mm_loadu_ps(&m[0]), V, 0b01110001));
+  x->y = _mm_cvtss_f32(_mm_dp_ps(_mm_loadu_ps(&m[4]), V, 0b01110001));
+  x->z = _mm_cvtss_f32(_mm_dp_ps(_mm_loadu_ps(&m[8]), V, 0b01110001));
+#   elif defined(__SSE3__) || defined(__AVX__)
+  __m128 M;
+  M = _mm_mul_ps(_mm_loadu_ps(&m[0]), V);
+  M = _mm_hadd_ps(M, M);
+  x->x = _mm_cvtss_f32(_mm_hadd_ps(M, M)) + m[12];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[4]), V);
+  M = _mm_hadd_ps(M, M);
+  x->y = _mm_cvtss_f32(_mm_hadd_ps(M, M)) + m[13];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[8]), V);
+  M = _mm_hadd_ps(M, M);
+  x->z = _mm_cvtss_f32(_mm_hadd_ps(M, M)) + m[14];
+#   else
+  __m128 M;
+  float v[4];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[0]), V);
+  _mm_storeu_ps(v, M);
+  x->x = v[0] + v[1] + v[2] + v[3] + m[12];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[4]), V);
+  _mm_storeu_ps(v, M);
+  x->y = v[0] + v[1] + v[2] + v[3] + m[13];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[8]), V);
+  _mm_storeu_ps(v, M);
+  x->z = v[0] + v[1] + v[2] + v[3] + m[14];
+#   endif
+#else
   *x = CLIT(vec3){
     .x = m[0] * x->x + m[1] * x->y + m[ 2] * x->z + m[ 3] + m[12],
     .y = m[4] * x->x + m[5] * x->y + m[ 6] * x->z + m[ 7] + m[13],
     .z = m[8] * x->x + m[9] * x->y + m[10] * x->z + m[11] + m[14],
   };
+#endif
 }
+inline void vec4_mprj(vec4 *x, const mat4 m) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  float32x4_t X = vld1q_f32(x);
+  x->x = vaddvq_f32(vmulq_f32(X, vld1q_f32(&m[ 0])));
+  x->y = vaddvq_f32(vmulq_f32(X, vld1q_f32(&m[ 4])));
+  x->z = vaddvq_f32(vmulq_f32(X, vld1q_f32(&m[ 8])));
+  x->w = vaddvq_f32(vmulq_f32(X, vld1q_f32(&m[12])));
+#elif defined(__AVX__) || defined(__SSE__)
+  __m128 V = _mm_loadu_ps(x);
+#   if defined(__SSE4_2__)
+  x->x = _mm_cvtss_f32(_mm_dp_ps(_mm_loadu_ps(&m[ 0]), V, 0b01110001));
+  x->y = _mm_cvtss_f32(_mm_dp_ps(_mm_loadu_ps(&m[ 4]), V, 0b01110001));
+  x->z = _mm_cvtss_f32(_mm_dp_ps(_mm_loadu_ps(&m[ 8]), V, 0b01110001));
+  x->w = _mm_cvtss_f32(_mm_dp_ps(_mm_loadu_ps(&m[12]), V, 0b01110001));
+#   elif defined(__SSE3__) || defined(__AVX__)
+  __m128 M;
+  M = _mm_mul_ps(_mm_loadu_ps(&m[0]), V);
+  M = _mm_hadd_ps(M, M);
+  x->x = _mm_cvtss_f32(_mm_hadd_ps(M, M));
+  M = _mm_mul_ps(_mm_loadu_ps(&m[4]), V);
+  M = _mm_hadd_ps(M, M);
+  x->y = _mm_cvtss_f32(_mm_hadd_ps(M, M));
+  M = _mm_mul_ps(_mm_loadu_ps(&m[8]), V);
+  M = _mm_hadd_ps(M, M);
+  x->z = _mm_cvtss_f32(_mm_hadd_ps(M, M));
+  M = _mm_mul_ps(_mm_loadu_ps(&m[12]), V);
+  M = _mm_hadd_ps(M, M);
+  x->w = _mm_cvtss_f32(_mm_hadd_ps(M, M));
+#   else
+  __m128 M;
+  float v[4];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[0]), V);
+  _mm_storeu_ps(v, M);
+  x->x = v[0] + v[1] + v[2] + v[3];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[4]), V);
+  _mm_storeu_ps(v, M);
+  x->y = v[0] + v[1] + v[2] + v[3];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[8]), V);
+  _mm_storeu_ps(v, M);
+  x->z = v[0] + v[1] + v[2] + v[3];
+  M = _mm_mul_ps(_mm_loadu_ps(&m[12]), V);
+  _mm_storeu_ps(v, M);
+  x->w = v[0] + v[1] + v[2] + v[3];
+#   endif
+#else
+  *x = CLIT(vec4){
+    .x = m[ 0] * x->x + m[ 1] * x->y + m[ 2] * x->z + m[ 3] * x->w,
+    .y = m[ 4] * x->x + m[ 5] * x->y + m[ 6] * x->z + m[ 7] * x->w,
+    .z = m[ 8] * x->x + m[ 9] * x->y + m[10] * x->z + m[11] * x->w,
+    .w = m[12] * x->x + m[13] * x->y + m[14] * x->z + m[15] * x->w,
+  };
+#endif
+}
+
 vec3 vec3_tripointFace(const vec3 p0, const vec3 p1, const vec3 p2) {
 /*
  * A = x1,y1,z1 - x0,y0,z0
@@ -184,18 +386,28 @@ void mat4_midt(mat4 r) {
     r[i * MAT4S + j] = (i == j) * 1.0f;
 }
 void mat4_mtrnp(mat4 r) {
-  float t;
-  mat4__foreach2D(i,j) if (j > i) {
-    t = r[i * MAT4S + j];
-    r[i * MAT4S + j] = r[j * MAT4S + i];
-    r[j * MAT4S + i] = t;
-  }
+  for(iter i = 0, j; i < MAT4S; ++i) for (j = i; (++j) < MAT4S; )
+    util_memswap(r + (i * MAT4S + j), r + (j * MAT4S + i), sizeof(float));
 }
-void mat4_mmulf(mat4 r, const float s) {
+void mat4_mmulf(mat4 r, const float f) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  for (iter i = 0; i < MAT4Z; i += MAT4S)
+    vst1q_f32(&r[i], vmulq_n_f32(vld1q_f32(&r[i]), f))
+#elif defined(__AVX__) || defined(__SSE__)
+  _mm512_storeu_ps(r, _mm512_mul_ps(_mm512_set1_ps(f), _mm512_loadu_ps(r)));
+#else
   mat4__foreach(i) r[i] *= s;
+#endif
 }
-void mat4_mdivf(mat4 r, const float s) {
+void mat4_mdivf(mat4 r, const float f) {
+#if defined(__ARM_NEON) || defined(__NEON__)
+  for (iter i = 0; i < MAT4Z; i += MAT4S)
+    vst1q_f32(&r[i], vmulq_n_f32(vld1q_f32(&r[i]), 1.f/f))
+#elif defined(__AVX__) || defined(__SSE__)
+  _mm512_storeu_ps(r, _mm512_div_ps(_mm512_loadu_ps(r), _mm512_set1_ps(f)));
+#else
   mat4__foreach(i) r[i] /= s;
+#endif
 }
 void mat4_madd(mat4 a,const mat4 b) {
   mat4__foreach(i) a[i] += b[i];
@@ -204,9 +416,50 @@ void mat4_msub(mat4 a,const mat4 b) {
   mat4__foreach(i) a[i] -= b[i];
 }
 void mat4_mmul(mat4 a,const mat4 b) {
+  mat4_mtrnp(a);
   mat4 t = {0};
-  mat4__foreach2D(i,j) mat4__foreachSide(k)
-    t[i * MAT4S + k] += a[i * MAT4S + j] * b[j * MAT4S + k];
+#if defined(__ARM_NEON) || defined(__NEON__)
+  float32x4_t va, vb;
+  for (iter i = 0, j; i < MAT4Z; i += MAT4S) {
+    va = vld1q_f32(a + i);
+    for (j = 0; j < MAT4S; ++j) {
+      vb = vld1q_f32(b + (j * MAT4S));
+      vb = vmulq_f32(va, vb);
+#   if defined(__aarch64__) || defined(_M_ARM64)
+      t[i + j] = vaddvq_f32(vb);
+#   else
+      float32x2_t wa = vadd_f32(vget_low_f32(vb), vget_high_f32(vb));
+      t[i + j] = vget_lane_f32(vpadd_f32(wa, wa), 0);
+#   endif
+    }
+  }
+#elif defined(__AVX__) || defined(__SSE__)
+  __m128 va, vb, vc;
+  for (iter i = 0, j; i < MAT4Z; i += MAT4S) {
+    va = _mm_loadu_ps(a + (i * MAT4S));
+    for (j = 0; j < MAT4S; ++j) {
+      vb = _mm_loadu_ps(b + (j * MAT4S));
+      vb = _mm_mul_ps(va, vb);
+#   if defined(__SSE3__) || defined(__AVX__)
+      vb = _mm_hadd_ps(vb, vb);
+      vc = _mm_hadd_ps(vb, vb);
+      t[i + j] = _mm_cvtss_f32(vc);
+#   elif defined(__SSE2__) || defined(_M_X64) || defined(_M_IX86) 
+      vb = _mm_add_ps(vb, _mm_movehl_ps(vb, vb));
+      vc = _mm_shuffle_ps(vb, vb, _MM_SHUFFLE(1, 1, 1, 1));
+      vc = _mm_add_ss(vb, vc);
+      t[i + j] = _mm_cvtss_f32(vc);
+#   else
+      float td[4];
+      _mm_storeu_ps(td, vb);
+      t[i + j] = td[0] + td[1] + td[2] + td[3];
+#   endif
+    }
+  }
+#else
+  for (iter i = 0, j; i < MAT4Z; i += MAT4S) for(j = 0; j < MAT4S; ++j) mat4__foreachSide(k)
+    t[i + k] = imath_fma(a[i + j], b[j * MAT4S + k], t[i + k]);
+#endif
   memcpy(a, t, MAT4ZB);
 }
 void mat4_mtrns(mat4 a, const vec3 m) {

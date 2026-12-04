@@ -56,7 +56,7 @@ static inline float *matrix__datadup(const matrix r) {
 
 // initialize
 matrix matrix_idt(iter cols,iter rows) {
-  matrix r = (matrix){cols, rows, CAST(float*)calloc(sizeof(float), cols*rows)};
+  matrix r = {cols, rows, CAST(float*)calloc(FZ, cols*rows)};
   for(iter i = 0, j = MIN(cols,rows); i < j; ++i) mat__idx(&r,i,i) = 1.0;
   return r;
 }
@@ -88,7 +88,7 @@ inline iter matrix_size (const matrix a) {
   return a.cols * a.rows;
 }
 inline iter matrix_bytes(const matrix a) {
-  return matrix_size(a) * sizeof(float);
+  return matrix_size(a) * FZ;
 }
 // operaror compare
 int matrix_equal(const matrix a, const matrix b) {
@@ -152,8 +152,15 @@ matrix matrix_adj (const matrix r) {
   return d;
 }
 matrix matrix_inv (const matrix r) {
-  matrix d = matrix_dup(r);
-  if (matrix_minv(&d)) matrix_free(&d);
+  matrix d = {0};
+  float det = matrix_det(r);
+  if (!float__0(det)) {
+    d = matrix_adj(r);
+    if (mat__empty(&d))
+      matrix_free(&d);
+    else
+      matrix_mdivf(&d, det);
+  }
   return d;
 }
 matrix matrix_mulf(const matrix a, float s) {
@@ -177,14 +184,15 @@ matrix matrix_sub (const matrix a, const matrix b) {
   return r;
 }
 matrix matrix_mul (const matrix a,const matrix b) {
-  matrix d = {0};
-  if (a.cols == b.rows) {
-    d.cols = b.cols;
-    d.rows = a.rows;
+  matrix d = {
+    .cols = a.cols,
+    .rows = b.rows,
+    .data = NULL,
+  };
+  if (mat__size(&d) && (a.cols == b.rows)) {
     d.data = CAST(float*) calloc(FZ, mat__size(&d));
-    mat__foreach2D(&a,i,j)
-      mat__foreachCol(&b, k)
-        mat__idx(&d, k, i) += mat__idx(&a, j, i) * mat__idx(&b, k, j);
+    mat__foreach2D(&a,i,j) mat__foreachCol(&b, k)
+      mat__idx(&d, k, i) = imath_fma(mat__idx(&a, j, i), mat__idx(&b, k, j), mat__idx(&d, k, i));
   }
   return d;
 }
@@ -193,11 +201,20 @@ inline matrix matrix_div (const matrix a,const matrix b) {
   if (matrix_mdiv(&d, b)) matrix_free(&d);
   return d;
 }
+// TODO: may bug on non square
 void       matrix_mtrn(matrix *r) {
-  mat__foreach2D(r,i,j) if (j ^ i) {
-    *CAST(int*)&mat__idx(r, j, i) ^= *CAST(int*)&mat__idx(r, i, j);
-    *CAST(int*)&mat__idx(r, i, j) ^= *CAST(int*)&mat__idx(r, j, i);
-    *CAST(int*)&mat__idx(r, j, i) ^= *CAST(int*)&mat__idx(r, i, j);
+  if (!mat__size(r)) return;
+  if (r->cols == r->rows) { // squared
+    for(iter i = 0, j; i < r->rows; ++i) for (j = i; (++j) < r->cols; )
+      util_memswap(r->data + (r->cols * i + j), r->data + (r->cols * j + i), FZ);
+  } else { // non squared
+    float *dup = CAST(float*)malloc(mat__bytes(r));
+    mat__foreach2D(r, i, j) dup[r->cols * j + i] = mat__idx(r, i, j);
+    r->cols ^= r->rows;
+    r->rows ^= r->cols;
+    r->cols ^= r->rows;
+    memcpy(r->data, dup, mat__bytes(r));
+    free(dup);
   }
 }
 inline void matrix_mcof(matrix *r) {
